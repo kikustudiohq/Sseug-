@@ -1,0 +1,1522 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1, user-scalable=no" />
+<title>SpinNGuess — kikustudio</title>
+<meta name="description" content="A pass-and-play trivia wheel party game by kikustudio." />
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet">
+<script src="https://unpkg.com/lucide@latest"></script>
+<style>
+  :root{
+    --bgTop:#ECC4C3;
+    --bgBottom:#DDD3C9;
+    --card:#F4E9E2;
+    --cardBorder:#B97D7B;
+    --coral:#B97D7B;
+    --lime:#928E5E;
+    --deep:#575527;
+    --mute:#928E5E;
+    --gold:#D9B35C;
+    --goldLight:#F0D9A0;
+    --goldDark:#8C6A2E;
+    --silver:#C7C2B8;
+    --bronze:#B97D5C;
+    --arenaTop:#3A3018;
+    --arenaBottom:#1C170C;
+    --arenaRow:#473B1E;
+    --arenaRowBorder:#6B5630;
+    --px:4px;
+  }
+  *{box-sizing:border-box;image-rendering:pixelated;}
+  html,body{margin:0;padding:0;}
+  body{
+    min-height:100vh;
+    font-family:'VT323',monospace;
+    font-size:18px;
+    color:var(--deep);
+    background-color:var(--bgTop);
+    background-image:
+      linear-gradient(rgba(87,85,39,0.08) 2px,transparent 2px),
+      linear-gradient(90deg,rgba(87,85,39,0.08) 2px,transparent 2px);
+    background-size:16px 16px;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    justify-content:center;
+    padding:24px 16px;
+  }
+  .display{font-family:'Press Start 2P',monospace;}
+  #app{width:100%;max-width:420px;display:flex;flex-direction:column;align-items:center;gap:0;}
+
+  /* pixel card */
+  .card{
+    width:100%;max-width:420px;
+    padding:20px;
+    background:var(--card);
+    border:4px solid var(--deep);
+    box-shadow:6px 6px 0 var(--deep);
+    border-radius:0;
+    position:relative;
+  }
+  /* corner pixel accents */
+  .card::before,.card::after{
+    content:'';position:absolute;width:8px;height:8px;background:var(--deep);
+  }
+  .card::before{top:-4px;left:-4px;}
+  .card::after{bottom:-4px;right:-4px;}
+
+  @media(max-width:380px){body{padding:12px 8px;}.card{padding:14px;}}
+
+  /* animations */
+  .pop-in{animation:popIn .25s steps(4,end);}
+  @keyframes popIn{from{opacity:0;transform:scale(.88);}to{opacity:1;transform:scale(1);}}
+  @keyframes shake{0%,100%{transform:translateX(0);}25%{transform:translateX(-8px);}75%{transform:translateX(8px);}}
+  .shake{animation:shake .3s steps(3,end);}
+  @keyframes float{0%,100%{transform:translateY(0);}50%{transform:translateY(-8px);}}
+  @keyframes blink{0%,100%{opacity:1;}50%{opacity:0;}}
+  @keyframes scanline{0%{transform:translateY(-100%);}100%{transform:translateY(100vh);}}
+
+  /* pixel wheel glow */
+  @keyframes landGlow{
+    0%,100%{box-shadow:6px 6px 0 var(--deep);}
+    50%{box-shadow:6px 6px 0 var(--deep),0 0 0 6px var(--glow-color,transparent),0 0 0 12px rgba(255,255,255,0.15);}
+  }
+  .wheel-landed .wheel-frame{animation:landGlow .4s steps(2,end) 3;}
+
+  /* pixel menu */
+  .wheel-menu{
+    position:absolute;top:32px;right:0;z-index:20;min-width:170px;
+    background:var(--card);border:3px solid var(--deep);
+    box-shadow:4px 4px 0 var(--deep);
+    animation:popIn .15s steps(3,end);
+  }
+  .wheel-menu-item{
+    display:flex;align-items:center;gap:8px;width:100%;padding:10px 12px;
+    font-family:'VT323',monospace;font-size:17px;color:var(--deep);text-align:left;
+  }
+  .wheel-menu-item:active{background:var(--bgBottom);}
+  .wheel-menu-item:first-child{border-bottom:2px solid var(--deep);}
+
+  /* landing announcement */
+  .landed-overlay{
+    width:100%;min-height:70vh;display:flex;flex-direction:column;
+    align-items:center;justify-content:center;gap:12px;padding:32px 20px;text-align:center;
+  }
+  .landed-ring{
+    width:112px;height:112px;border:4px solid;
+    display:flex;align-items:center;justify-content:center;margin-bottom:12px;
+    animation:ringPulse .4s steps(4,end);box-shadow:6px 6px 0 var(--deep);
+  }
+  @keyframes ringPulse{0%{transform:scale(0.4);}60%{transform:scale(1.1);}100%{transform:scale(1);}}
+  .landed-its{font-family:'Press Start 2P',monospace;font-size:11px;color:var(--mute);margin:0;}
+  .landed-name{font-family:'Press Start 2P',monospace;font-size:28px;margin:4px 0;line-height:1.2;text-shadow:3px 3px 0 var(--deep);}
+  .landed-sub{font-family:'VT323',monospace;font-size:20px;color:var(--mute);margin:0;animation:blink 1s steps(1) infinite;}
+
+  /* loading dots */
+  .dot-bounce{
+    width:12px;height:12px;background:var(--coral);border:2px solid var(--deep);
+    animation:dotBounce .5s steps(3,end) infinite alternate;
+  }
+  @keyframes dotBounce{from{transform:translateY(0);}to{transform:translateY(-10px);}}
+
+  /* buttons */
+  button{font-family:'VT323',monospace;cursor:pointer;border:none;background:none;color:inherit;}
+  input{font-family:'VT323',monospace;font-size:18px;}
+
+  .btn-primary{
+    width:100%;padding:14px 16px;font-size:20px;
+    background:var(--coral);color:var(--card);
+    border:3px solid var(--deep);
+    box-shadow:4px 4px 0 var(--deep);
+    transition:transform .05s,box-shadow .05s;
+    font-family:'Press Start 2P',monospace;font-size:13px;
+    letter-spacing:0.02em;
+  }
+  .btn-primary:active{transform:translate(4px,4px);box-shadow:0 0 0 var(--deep);}
+  .btn-primary:disabled{opacity:.4;box-shadow:none;cursor:default;}
+
+  .btn-secondary{
+    width:100%;padding:14px 16px;font-size:13px;
+    background:var(--bgBottom);color:var(--deep);
+    border:3px solid var(--deep);box-shadow:4px 4px 0 var(--deep);
+    transition:transform .05s,box-shadow .05s;
+    font-family:'Press Start 2P',monospace;
+  }
+  .btn-secondary:active{transform:translate(4px,4px);box-shadow:0 0 0 var(--deep);}
+
+  /* inputs */
+  .name-row{display:flex;align-items:center;gap:8px;margin-bottom:8px;}
+  .avatar{
+    width:32px;height:32px;flex-shrink:0;
+    display:flex;align-items:center;justify-content:center;
+    font-family:'Press Start 2P',monospace;font-size:11px;
+    border:2px solid var(--deep);
+  }
+  .name-input{
+    flex:1;padding:8px 10px;outline:none;
+    background:var(--bgBottom);border:2px solid var(--deep);
+    color:var(--deep);font-size:18px;
+  }
+  .name-input:focus{border-color:var(--coral);box-shadow:2px 2px 0 var(--coral);}
+  .remove-btn{padding:4px;color:var(--mute);}
+
+  .add-player-btn{
+    width:100%;padding:10px;margin-bottom:16px;
+    display:flex;align-items:center;justify-content:center;gap:6px;
+    border:2px dashed var(--deep);color:var(--coral);font-size:17px;
+    background:transparent;
+  }
+  .add-player-btn:active{background:var(--bgBottom);}
+
+  .round-label{font-family:'Press Start 2P',monospace;font-size:9px;color:var(--mute);margin-bottom:10px;display:block;}
+  .round-grid{display:flex;gap:6px;margin-bottom:20px;}
+  .round-chip{
+    flex:1;padding:8px 0;font-size:17px;
+    background:var(--bgBottom);color:var(--deep);
+    border:2px solid var(--deep);box-shadow:2px 2px 0 var(--deep);
+    font-family:'Press Start 2P',monospace;font-size:10px;
+  }
+  .round-chip.active{
+    background:var(--coral);color:var(--card);
+    box-shadow:inset 2px 2px 0 rgba(255,255,255,0.3);
+  }
+  .round-chip:active{transform:translate(2px,2px);box-shadow:0 0 0;}
+
+  /* home nav */
+  .home-nav{display:flex;gap:0;margin-top:16px;border-top:3px solid var(--deep);}
+  .home-nav-btn{
+    flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;
+    padding:10px 4px;color:var(--mute);font-family:'Press Start 2P',monospace;font-size:7px;
+    border-right:2px solid var(--deep);
+  }
+  .home-nav-btn:last-child{border-right:none;}
+  .home-nav-btn:active{background:var(--bgBottom);color:var(--deep);}
+
+  /* topic buttons */
+  .topic-btn{
+    display:flex;align-items:center;gap:12px;
+    padding:12px 14px;width:100%;margin-bottom:8px;
+    background:var(--bgBottom);border:2px solid var(--deep);
+    box-shadow:3px 3px 0 var(--deep);
+    font-size:18px;transition:transform .05s,box-shadow .05s;
+  }
+  .topic-btn:active{transform:translate(3px,3px);box-shadow:0 0 0;}
+  .topic-icon{
+    width:36px;height:36px;background:var(--coral);
+    border:2px solid var(--deep);
+    display:flex;align-items:center;justify-content:center;flex-shrink:0;
+  }
+
+  /* title screen */
+  .title-screen{position:relative;width:100%;max-width:420px;text-align:center;padding-top:8px;}
+  .terrain-blob{position:fixed;pointer-events:none;z-index:0;}
+  .game-logo{
+    font-family:'Press Start 2P',monospace;font-size:28px;line-height:1.3;
+    margin:12px 0 8px;
+    color:var(--coral);
+    text-shadow:
+      3px 0 var(--deep),-3px 0 var(--deep),
+      0 3px var(--deep),0 -3px var(--deep),
+      3px 3px 0 var(--deep),-3px -3px 0 var(--deep),
+      3px -3px 0 var(--deep),-3px 3px 0 var(--deep),
+      5px 5px 0 rgba(87,85,39,0.4);
+  }
+  .mascot-badge{
+    width:64px;height:64px;margin:0 auto 8px;
+    display:flex;align-items:center;justify-content:center;
+    background:var(--coral);border:4px solid var(--deep);
+    box-shadow:4px 4px 0 var(--deep);
+    animation:float 2s steps(4,end) infinite;
+  }
+
+  /* pixel wheel */
+  .wheel-wrap{position:relative;display:flex;align-items:center;justify-content:center;height:260px;margin-bottom:16px;}
+  .wheel-frame{
+    position:absolute;width:252px;height:252px;
+    background:var(--deep);
+    border:4px solid var(--deep);
+    box-shadow:6px 6px 0 rgba(87,85,39,0.5);
+    clip-path:polygon(
+      0% 25%,0% 75%,
+      25% 100%,75% 100%,
+      100% 75%,100% 25%,
+      75% 0%,25% 0%
+    );
+  }
+  .wheel-frame-inner{display:none;}
+  .gem{display:none;}
+  .wheel-pointer{
+    position:absolute;top:-6px;z-index:12;
+    width:0;height:0;
+    border-left:10px solid transparent;
+    border-right:10px solid transparent;
+    border-top:18px solid var(--deep);
+    filter:drop-shadow(2px 2px 0 rgba(87,85,39,0.6));
+  }
+  .wheel{
+    position:relative;width:220px;height:220px;
+    clip-path:polygon(
+      0% 25%,0% 75%,
+      25% 100%,75% 100%,
+      100% 75%,100% 25%,
+      75% 0%,25% 0%
+    );
+    overflow:hidden;
+    border:3px solid var(--deep);
+  }
+  .wheel-divider{position:absolute;left:50%;top:50%;width:0;height:0;}
+  .wheel-divider-line{position:absolute;width:2px;background:rgba(87,85,39,0.5);}
+  .wheel-divider-tip{position:absolute;width:7px;height:7px;background:var(--deep);}
+  .wheel-hub{
+    position:absolute;width:52px;height:52px;
+    background:var(--card);border:4px solid var(--deep);
+    box-shadow:3px 3px 0 var(--deep);
+    display:flex;align-items:center;justify-content:center;
+  }
+  .wheel-hub-inner{
+    width:34px;height:34px;
+    background:var(--coral);border:2px solid var(--deep);
+    display:flex;align-items:center;justify-content:center;
+  }
+
+  /* player rows */
+  .player-row{
+    display:flex;align-items:center;gap:8px;
+    padding:8px 10px;margin-bottom:6px;
+    background:var(--bgBottom);border:2px solid var(--deep);
+  }
+  .player-row.done{opacity:.5;}
+  .pscore{font-size:16px;color:var(--mute);width:36px;text-align:right;}
+  .hearts{display:flex;gap:2px;}
+
+  /* timer */
+  .timer-track{width:100%;height:10px;background:var(--bgBottom);margin-bottom:16px;border:2px solid var(--deep);}
+  .timer-fill{height:100%;transition:width 1s linear;}
+
+  /* question options */
+  .option-btn{
+    width:100%;padding:14px 12px;font-size:19px;
+    background:var(--bgBottom);border:2px solid var(--deep);
+    box-shadow:3px 3px 0 var(--deep);
+    margin-bottom:10px;transition:transform .05s,box-shadow .05s;
+  }
+  .option-btn:active{transform:translate(3px,3px);box-shadow:0 0 0;}
+  .option-btn:disabled{opacity:.9;cursor:default;}
+  .option-correct{background:rgba(146,142,94,0.25);border-color:var(--lime);box-shadow:3px 3px 0 var(--lime);}
+  .option-wrong{background:rgba(185,125,123,0.25);border-color:var(--coral);box-shadow:3px 3px 0 var(--coral);}
+
+  /* watermark */
+  .watermark{
+    position:fixed;bottom:10px;left:0;width:100%;text-align:center;
+    font-family:'Press Start 2P',monospace;font-size:8px;letter-spacing:.12em;
+    text-transform:uppercase;color:var(--deep);opacity:.4;pointer-events:none;
+  }
+
+  /* arena leaderboard — pixel dark panel */
+  .arena-panel{
+    width:100%;max-width:420px;padding:20px 16px 22px;
+    background:var(--arenaBottom);
+    border:4px solid var(--goldDark);
+    box-shadow:6px 6px 0 var(--deep);
+  }
+  .arena-crown{display:flex;justify-content:center;margin-bottom:8px;}
+  .arena-title{
+    font-family:'Press Start 2P',monospace;font-size:14px;text-align:center;
+    color:var(--goldLight);
+    text-shadow:2px 2px 0 var(--deep);
+    margin:0 0 4px;
+  }
+  .arena-sub{text-align:center;font-size:18px;color:#C9BFA0;margin:0 0 16px;}
+  .arena-row{
+    display:flex;align-items:center;gap:8px;
+    padding:8px 10px;margin-bottom:6px;
+    background:var(--arenaRow);border:2px solid var(--arenaRowBorder);
+  }
+  .arena-row.top1{background:#4C6336;border:2px solid var(--lime);box-shadow:3px 3px 0 var(--lime);}
+  .medal{
+    width:24px;height:24px;flex-shrink:0;border:2px solid var(--deep);
+    display:flex;align-items:center;justify-content:center;
+    font-family:'Press Start 2P',monospace;font-size:9px;color:#fff;
+  }
+  .medal-1{background:var(--gold);}
+  .medal-2{background:var(--silver);}
+  .medal-3{background:var(--bronze);}
+  .medal-rest{background:#5B4F30;color:#D9CFAE;}
+  .arena-name{flex:1;color:#F3ECD9;font-size:18px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .arena-tag{font-size:12px;padding:1px 6px;background:rgba(217,179,92,0.2);color:var(--goldLight);flex-shrink:0;border:1px solid var(--goldDark);}
+  .arena-score{display:flex;align-items:center;gap:4px;color:var(--goldLight);font-size:17px;flex-shrink:0;}
+</style>
+
+</head>
+<body>
+  <div id="app"></div>
+  <canvas id="confettiCanvas" style="position:fixed;inset:0;pointer-events:none;z-index:100;"></canvas>
+  <div class="watermark">kikustudio</div>
+
+<script>
+// ---------- config ----------
+const LIVES_PER_ROUND = 2;
+const QUESTIONS_PER_PLAYER_PER_ROUND = 3;
+const DEFAULT_ROUNDS = 3;
+
+const ANSWER_SECONDS = 10;
+
+const DIFFICULTY_CONFIG = {
+  easy:   { label:"Easy",   seconds:10, lives:2, color:"#6B9E5E", desc:"Simple questions" },
+  medium: { label:"Medium", seconds:10, lives:2, color:"#928E5E", desc:"Mixed questions"  },
+  hard:   { label:"Hard",   seconds:10, lives:2, color:"#B97D7B", desc:"Tricky questions" },
+};
+
+const PLAYER_COLORS = [
+  { bg: "#B97D7B", fg: "#F4E9E2" },
+  { bg: "#928E5E", fg: "#F4E9E2" },
+  { bg: "#575527", fg: "#DDD3C9" },
+  { bg: "#8C5E63", fg: "#F4E9E2" },
+];
+
+const TOPICS = {
+  movies: { label: "Movies", icon: "clapperboard", questions: [
+    { q: "Which animal terrorizes a beach town in \u201cJaws\u201d?", options: ["Shark", "Whale"], correct: 0, level:"easy" },
+    { q: "What sank the ship in \u201cTitanic\u201d?", options: ["An iceberg", "A storm"], correct: 0, level:"easy" },
+    { q: "Who played Iron Man in the Marvel movies?", options: ["Robert Downey Jr.", "Chris Evans"], correct: 0, level:"easy" },
+    { q: "Which fish is the hero of \u201cFinding Nemo\u201d?", options: ["A clownfish", "A goldfish"], correct: 0, level:"easy" },
+    { q: "What's the wizard school in Harry Potter called?", options: ["Hogwarts", "Hogsmeade"], correct: 0, level:"easy" },
+    { q: "What color is Shrek?", options: ["Green", "Blue"], correct: 0, level:"easy" },
+    { q: "Which movie is about toys that come to life?", options: ["Toy Story", "Small Soldiers"], correct: 0, level:"easy" },
+    { q: "In \u201cFrozen,\u201d what is Elsa's power?", options: ["Ice", "Fire"], correct: 0, level:"easy" },
+    { q: "Who directed \u201cJurassic Park\u201d?", options: ["Steven Spielberg", "James Cameron"], correct: 0, level:"medium" },
+    { q: "\u201cMay the Force be with you\u201d is from which franchise?", options: ["Star Wars", "Star Trek"], correct: 0, level:"medium" },
+    { q: "Which movie features a giant ape climbing a building?", options: ["King Kong", "Godzilla"], correct: 0, level:"medium" },
+    { q: "In \u201cThe Lion King,\u201d who is Simba's father?", options: ["Mufasa", "Scar"], correct: 0, level:"medium" },
+    { q: "Who played the Joker in \u201cThe Dark Knight\u201d (2008)?", options: ["Heath Ledger", "Jack Nicholson"], correct: 0, level:"medium" },
+    { q: "What is Batman's secret identity?", options: ["Bruce Wayne", "Tony Stark"], correct: 0, level:"medium" },
+    { q: "Who is the villain in \u201cThe Lion King\u201d?", options: ["Scar", "Mufasa"], correct: 0, level:"medium" },
+    { q: "Which movie has a princess who lets her hair down?", options: ["Tangled", "Brave"], correct: 0, level:"medium" },
+    { q: "Which movie features a robot named WALL-E?", options: ["WALL-E", "Big Hero 6"], correct: 0, level:"hard" },
+    { q: "Who is Luke Skywalker's father?", options: ["Darth Vader", "Obi-Wan"], correct: 0, level:"hard" },
+    { q: "Who is the main character in \u201cThe Matrix\u201d?", options: ["Neo", "Trinity"], correct: 0, level:"hard" },
+    { q: "Which movie has dinosaurs brought back on an island?", options: ["Jurassic Park", "King Kong"], correct: 0, level:"hard" },
+    { q: "What's the boy's name in \u201cHome Alone\u201d?", options: ["Kevin", "Kyle"], correct: 0, level:"hard" },
+    { q: "Which series follows a boy wizard named Harry?", options: ["Harry Potter", "Percy Jackson"], correct: 0, level:"hard" },
+    { q: "Which movie is set in a toy box that comes alive at night?", options: ["Toy Story", "The Indian in the Cupboard"], correct: 0, level:"hard" },
+    { q: "What animal is Dory in \u201cFinding Nemo\u201d?", options: ["A fish", "A turtle"], correct: 0, level:"hard" },
+  ]},
+  sports: { label: "Sports", icon: "dribbble", questions: [
+    { q: "How many players per side are on a basketball court?", options: ["5", "6"], correct: 0, level:"easy" },
+    { q: "How many players per team are on a soccer field?", options: ["11", "10"], correct: 0, level:"easy" },
+    { q: "What sport uses a shuttlecock?", options: ["Badminton", "Tennis"], correct: 0, level:"easy" },
+    { q: "Which sport is known as \u201cthe beautiful game\u201d?", options: ["Soccer", "Basketball"], correct: 0, level:"easy" },
+    { q: "What sport is played at Wimbledon?", options: ["Tennis", "Cricket"], correct: 0, level:"easy" },
+    { q: "What sport does Lionel Messi play?", options: ["Soccer", "Basketball"], correct: 0, level:"easy" },
+    { q: "Which sport features a \u201cslam dunk\u201d?", options: ["Basketball", "Volleyball"], correct: 0, level:"easy" },
+    { q: "What's a baby dog called?", options: ["Puppy", "Kitten"], correct: 0, level:"easy" },
+    { q: "How many rings are on the Olympic flag?", options: ["5", "6"], correct: 0, level:"medium" },
+    { q: "In tennis, what is a score of zero called?", options: ["Love", "Nil"], correct: 0, level:"medium" },
+    { q: "How many holes in a standard round of golf?", options: ["18", "16"], correct: 0, level:"medium" },
+    { q: "How many points is a touchdown worth?", options: ["6", "7"], correct: 0, level:"medium" },
+    { q: "How many players per side in volleyball?", options: ["6", "5"], correct: 0, level:"medium" },
+    { q: "Which sport uses a puck?", options: ["Ice hockey", "Field hockey"], correct: 0, level:"medium" },
+    { q: "What color jersey does the Tour de France leader wear?", options: ["Yellow", "Green"], correct: 0, level:"medium" },
+    { q: "How often are the Summer Olympics held?", options: ["Every 4 years", "Every 2 years"], correct: 0, level:"medium" },
+    { q: "What is Japan's national sport?", options: ["Sumo wrestling", "Judo"], correct: 0, level:"hard" },
+    { q: "How many minutes is a standard boxing round?", options: ["3", "5"], correct: 0, level:"hard" },
+    { q: "How many players per side in rugby union?", options: ["15", "13"], correct: 0, level:"hard" },
+    { q: "In baseball, how many strikes make an out?", options: ["3", "4"], correct: 0, level:"hard" },
+    { q: "Which sport uses the terms \u201clove\u201d and \u201cdeuce\u201d?", options: ["Tennis", "Squash"], correct: 0, level:"hard" },
+    { q: "How many players per side in ice hockey?", options: ["6", "5"], correct: 0, level:"hard" },
+    { q: "What sport is the Masters Tournament?", options: ["Golf", "Tennis"], correct: 0, level:"hard" },
+    { q: "What sport is curling traditionally played on?", options: ["Ice", "Grass"], correct: 0, level:"hard" },
+  ]},
+  music: { label: "Music", icon: "music-2", questions: [
+    { q: "Which instrument has black and white keys?", options: ["Piano", "Guitar"], correct: 0, level:"easy" },
+    { q: "What's a group of singers performing together called?", options: ["Choir", "Band"], correct: 0, level:"easy" },
+    { q: "Who is known as the \u201cKing of Pop\u201d?", options: ["Michael Jackson", "Elvis Presley"], correct: 0, level:"easy" },
+    { q: "Which group released \u201cDynamite\u201d?", options: ["BTS", "Blackpink"], correct: 0, level:"easy" },
+    { q: "What instrument does a drummer play?", options: ["Drums", "Trumpet"], correct: 0, level:"easy" },
+    { q: "Which musical has the song \u201cLet It Go\u201d?", options: ["Frozen", "Moana"], correct: 0, level:"easy" },
+    { q: "Which streaming app has a green logo?", options: ["Spotify", "Apple Music"], correct: 0, level:"easy" },
+    { q: "Who sings \u201cShake It Off\u201d?", options: ["Taylor Swift", "Katy Perry"], correct: 0, level:"easy" },
+    { q: "How many strings does a standard guitar have?", options: ["6", "4"], correct: 0, level:"medium" },
+    { q: "Which music genre originated in Jamaica?", options: ["Reggae", "Blues"], correct: 0, level:"medium" },
+    { q: "Which band sang \u201cBohemian Rhapsody\u201d?", options: ["Queen", "The Beatles"], correct: 0, level:"medium" },
+    { q: "What term describes the speed of a piece of music?", options: ["Tempo", "Pitch"], correct: 0, level:"medium" },
+    { q: "Which artist released the album \u201cThriller\u201d?", options: ["Michael Jackson", "Prince"], correct: 0, level:"medium" },
+    { q: "What's a song's main repeated section called?", options: ["Chorus", "Verse"], correct: 0, level:"medium" },
+    { q: "Which boy band sang \u201cI Want It That Way\u201d?", options: ["Backstreet Boys", "NSYNC"], correct: 0, level:"medium" },
+    { q: "What family of instruments includes the saxophone?", options: ["Woodwind", "Percussion"], correct: 0, level:"medium" },
+    { q: "How many keys are on a standard piano?", options: ["88", "76"], correct: 0, level:"hard" },
+    { q: "What does \u201ca cappella\u201d mean?", options: ["Singing without instruments", "Singing loudly"], correct: 0, level:"hard" },
+    { q: "What's the highest female singing voice called?", options: ["Soprano", "Alto"], correct: 0, level:"hard" },
+    { q: "Which instrument family does the violin belong to?", options: ["Strings", "Brass"], correct: 0, level:"hard" },
+    { q: "Who composed Symphony No. 9 with the famous choral finale?", options: ["Beethoven", "Mozart"], correct: 0, level:"hard" },
+    { q: "What's it called when multiple pitches blend together?", options: ["Harmony", "Melody"], correct: 0, level:"hard" },
+    { q: "Which instrument has 4 strings and is bowed?", options: ["Violin", "Banjo"], correct: 0, level:"hard" },
+    { q: "What's the lowest male singing voice called?", options: ["Bass", "Tenor"], correct: 0, level:"hard" },
+  ]},
+  animals: { label: "Animals", icon: "paw-print", questions: [
+    { q: "What is the largest land animal?", options: ["Elephant", "Giraffe"], correct: 0, level:"easy" },
+    { q: "What is a baby kangaroo called?", options: ["Joey", "Cub"], correct: 0, level:"easy" },
+    { q: "What is the fastest land animal?", options: ["Cheetah", "Lion"], correct: 0, level:"easy" },
+    { q: "Which animal is called \u201cman's best friend\u201d?", options: ["Dog", "Cat"], correct: 0, level:"easy" },
+    { q: "What do bees make?", options: ["Honey", "Silk"], correct: 0, level:"easy" },
+    { q: "Which sea creature has eight arms?", options: ["Octopus", "Squid"], correct: 0, level:"easy" },
+    { q: "What's a baby dog called?", options: ["Puppy", "Kitten"], correct: 0, level:"easy" },
+    { q: "What's a baby cat called?", options: ["Kitten", "Puppy"], correct: 0, level:"easy" },
+    { q: "How many legs does a spider have?", options: ["8", "6"], correct: 0, level:"medium" },
+    { q: "Which flightless bird can run very fast?", options: ["Ostrich", "Eagle"], correct: 0, level:"medium" },
+    { q: "What's a group of lions called?", options: ["Pride", "Pack"], correct: 0, level:"medium" },
+    { q: "Which animal can change its skin color to blend in?", options: ["Chameleon", "Lizard"], correct: 0, level:"medium" },
+    { q: "What's the largest mammal in the ocean?", options: ["Blue whale", "Shark"], correct: 0, level:"medium" },
+    { q: "Which long-necked animal sleeps standing up?", options: ["Giraffe", "Zebra"], correct: 0, level:"medium" },
+    { q: "Which insect turns from caterpillar into a flying adult?", options: ["Butterfly", "Beetle"], correct: 0, level:"medium" },
+    { q: "Which animal carries its young in a pouch?", options: ["Kangaroo", "Elephant"], correct: 0, level:"medium" },
+    { q: "Which is the tallest animal in the world?", options: ["Giraffe", "Elephant"], correct: 0, level:"hard" },
+    { q: "Which animal has black and white stripes?", options: ["Zebra", "Panda"], correct: 0, level:"hard" },
+    { q: "What do pandas mainly eat?", options: ["Bamboo", "Meat"], correct: 0, level:"hard" },
+    { q: "Which reptile has a hard protective shell?", options: ["Turtle", "Snake"], correct: 0, level:"hard" },
+    { q: "What's a baby cow called?", options: ["Calf", "Foal"], correct: 0, level:"hard" },
+    { q: "Which animal hibernates through winter?", options: ["Bear", "Lion"], correct: 0, level:"hard" },
+    { q: "Which big cat has a mane?", options: ["Lion", "Tiger"], correct: 0, level:"hard" },
+    { q: "Which bird is famous for mimicking human speech?", options: ["Parrot", "Pigeon"], correct: 0, level:"hard" },
+  ]},
+  random: { label: "Random Mix", icon: "shuffle", questions: [
+    { q: "How many continents are there?", options: ["7", "6"], correct: 0, level:"easy" },
+    { q: "What is the capital of France?", options: ["Paris", "London"], correct: 0, level:"easy" },
+    { q: "Which planet is known as the Red Planet?", options: ["Mars", "Venus"], correct: 0, level:"easy" },
+    { q: "How many colors are in a rainbow?", options: ["7", "6"], correct: 0, level:"easy" },
+    { q: "How many hours are in a day?", options: ["24", "12"], correct: 0, level:"easy" },
+    { q: "What's H2O commonly known as?", options: ["Water", "Salt"], correct: 0, level:"easy" },
+    { q: "How many minutes are in an hour?", options: ["60", "100"], correct: 0, level:"easy" },
+    { q: "What shape has three sides?", options: ["Triangle", "Square"], correct: 0, level:"easy" },
+    { q: "How many days are in a leap year?", options: ["366", "365"], correct: 0, level:"medium" },
+    { q: "What's the largest ocean on Earth?", options: ["Pacific", "Atlantic"], correct: 0, level:"medium" },
+    { q: "How many sides does a hexagon have?", options: ["6", "5"], correct: 0, level:"medium" },
+    { q: "What gas do plants absorb from the air?", options: ["Carbon dioxide", "Oxygen"], correct: 0, level:"medium" },
+    { q: "Which is the smallest planet in our solar system?", options: ["Mercury", "Mars"], correct: 0, level:"medium" },
+    { q: "How many legs does an insect have?", options: ["6", "8"], correct: 0, level:"medium" },
+    { q: "Which organ pumps blood through the body?", options: ["Heart", "Lungs"], correct: 0, level:"medium" },
+    { q: "What's the currency used in Japan?", options: ["Yen", "Won"], correct: 0, level:"medium" },
+    { q: "What's the tallest mountain in the world?", options: ["Mount Everest", "K2"], correct: 0, level:"hard" },
+    { q: "How many strings does a standard violin have?", options: ["4", "6"], correct: 0, level:"hard" },
+    { q: "What's the freezing point of water in Celsius?", options: ["0\u00b0C", "32\u00b0C"], correct: 0, level:"hard" },
+    { q: "What's the chemical symbol for gold?", options: ["Au", "Ag"], correct: 0, level:"hard" },
+    { q: "How many bones are in the adult human body?", options: ["206", "300"], correct: 0, level:"hard" },
+    { q: "Which language has the most native speakers worldwide?", options: ["Mandarin Chinese", "English"], correct: 0, level:"hard" },
+    { q: "What's the longest river in the world?", options: ["Nile", "Amazon"], correct: 0, level:"hard" },
+    { q: "What do caterpillars turn into?", options: ["Butterflies", "Bees"], correct: 0, level:"hard" },
+  ]},
+};
+
+function shuffle(arr){
+  const a=[...arr];
+  for(let i=a.length-1;i>0;i--){
+    const j=Math.floor(Math.random()*(i+1));
+    [a[i],a[j]]=[a[j],a[i]];
+  }
+  return a;
+}
+
+let uidCounter=0;
+function nextId(){ uidCounter+=1; return "p"+uidCounter; }
+
+// ---------- state ----------
+let state = {
+  screen: "setup",
+  names: ["",""],
+  players: [],
+  topicKey: null,
+  round: 1,
+  totalRounds: DEFAULT_ROUNDS,
+  difficulty: "medium",
+  questionQueue: [],
+  currentPlayerId: null,
+  currentQuestion: null,
+  rotation: 0,
+  spinning: false,
+  landedColor: null,
+  timeLeft: DIFFICULTY_CONFIG["medium"].seconds, // default; updated when difficulty is chosen
+  selected: null,
+  locked: false,
+  feedback: null,
+  menuOpen: false,
+  modal: null,
+  customQuestions: [],
+  customTopicName: "",
+  generatedPool: null,
+  generateError: false,
+};
+
+let gameHistory = []; // in-memory only, resets on page reload
+
+// ---------- audio engine (Web Audio API — calm, pleasant sounds) ----------
+let audioCtx = null;
+
+function getAudioCtx(){
+  if(!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  return audioCtx;
+}
+
+// Soft mechanical click — like a quiet keyboard press
+function playClickSound(){
+  try{
+    const ctx = getAudioCtx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(900, ctx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(500, ctx.currentTime + 0.03);
+    gain.gain.setValueAtTime(0.055, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.04);
+    osc.connect(gain); gain.connect(ctx.destination);
+    osc.start(); osc.stop(ctx.currentTime + 0.05);
+  } catch(e){}
+}
+
+// Lottery-wheel ratchet — pre-scheduled ticks that start fast and slow to a stop
+function playSpinSound(){
+  try{
+    const ctx = getAudioCtx();
+    let t = ctx.currentTime + 0.05;
+    const endTime = ctx.currentTime + 3.05;
+    let interval = 0.032; // fast ticking at start
+
+    while(t < endTime){
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      // Alternate pitch slightly for a realistic ratchet feel
+      osc.frequency.value = 480 + (Math.random() * 60 - 30);
+      gain.gain.setValueAtTime(0.07, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.022);
+      osc.connect(gain); gain.connect(ctx.destination);
+      osc.start(t); osc.stop(t + 0.025);
+
+      // Gradually decelerate — interval grows from ~32ms to ~380ms
+      const progress = (t - ctx.currentTime) / (endTime - ctx.currentTime);
+      interval = 0.032 + progress * 0.38;
+      t += interval;
+    }
+  } catch(e){}
+}
+
+function stopSpinSound(){ /* ticks are pre-scheduled — they stop naturally */ }
+
+// Gentle two-note chime — like a soft notification bell
+function playLandSound(){
+  try{
+    const ctx = getAudioCtx();
+    [[523, 0], [659, 0.18]].forEach(([freq, delay]) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.value = freq;
+      const t = ctx.currentTime + delay;
+      gain.gain.setValueAtTime(0.12, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 1.1);
+      osc.connect(gain); gain.connect(ctx.destination);
+      osc.start(t); osc.stop(t + 1.15);
+    });
+  } catch(e){}
+}
+
+// Warm rising three-note correct jingle
+function playCorrectSound(){
+  try{
+    const ctx = getAudioCtx();
+    [[523, 0], [659, 0.1], [784, 0.2]].forEach(([freq, delay]) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.value = freq;
+      const t = ctx.currentTime + delay;
+      gain.gain.setValueAtTime(0.13, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.45);
+      osc.connect(gain); gain.connect(ctx.destination);
+      osc.start(t); osc.stop(t + 0.5);
+    });
+  } catch(e){}
+}
+
+// Soft descending two-tone wrong sound — not harsh, just clearly negative
+function playWrongSound(){
+  try{
+    const ctx = getAudioCtx();
+    [[330, 0], [262, 0.15]].forEach(([freq, delay]) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.value = freq;
+      const t = ctx.currentTime + delay;
+      gain.gain.setValueAtTime(0.11, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.4);
+      osc.connect(gain); gain.connect(ctx.destination);
+      osc.start(t); osc.stop(t + 0.45);
+    });
+  } catch(e){}
+}
+
+// Warm ascending fanfare for the winner screen — celebratory but not loud
+function playCheersSound(){
+  try{
+    const ctx = getAudioCtx();
+    // Three-chord rise: C-E-G → E-G-B → G-B-D
+    [[523,659,784,0],[659,784,988,0.4],[784,988,1175,0.85]].forEach(([a,b,c,delay]) => {
+      [a, b, c].forEach(freq => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.value = freq;
+        const t = ctx.currentTime + delay;
+        gain.gain.setValueAtTime(0.09, t);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.65);
+        osc.connect(gain); gain.connect(ctx.destination);
+        osc.start(t); osc.stop(t + 0.7);
+      });
+    });
+    // Final long sustain note — holds the feeling
+    const sustain = ctx.createOscillator();
+    const sustainGain = ctx.createGain();
+    sustain.type = "sine";
+    sustain.frequency.value = 1047; // C6
+    sustainGain.gain.setValueAtTime(0.07, ctx.currentTime + 1.35);
+    sustainGain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 2.8);
+    sustain.connect(sustainGain); sustainGain.connect(ctx.destination);
+    sustain.start(ctx.currentTime + 1.35); sustain.stop(ctx.currentTime + 3.0);
+  } catch(e){}
+}
+
+let timerHandle = null;
+let advanceHandle = null;
+
+function eligiblePlayers(){
+  return state.players.filter(p => p.lives > 0 && p.answeredThisRound < QUESTIONS_PER_PLAYER_PER_ROUND);
+}
+
+// ---------- setup actions ----------
+function updateName(i, value){ state.names[i] = value; render(); }
+function addNameField(){ if(state.names.length < 4){ state.names.push(""); render(); } }
+function removeNameField(i){ state.names.splice(i,1); render(); }
+function setTotalRounds(n){ state.totalRounds = n; render(); }
+function setDifficulty(d){ state.difficulty = d; render(); }
+
+function goToTopics(){
+  const cleaned = state.names.map(n=>n.trim()).filter(Boolean);
+  if(cleaned.length < 2) return;
+  state.players = cleaned.map((name,i)=>({
+    id: nextId(), name, score:0, lives:DIFFICULTY_CONFIG[state.difficulty].lives, wrong:0,
+    answeredThisRound:0, eliminatedThisRound:false, everEliminated:false, colorIdx:i,
+    roundAnswers: [],
+  }));
+  state.screen = "topic";
+  render();
+}
+
+function openModal(name){ state.modal = name; render(); }
+function closeModal(){ state.modal = null; render(); }
+
+function getFilteredQuestions(questions){
+  const d = state.difficulty;
+  if(d === "easy")   return questions.filter(q => q.level === "easy");
+  if(d === "medium") return questions.filter(q => q.level === "easy" || q.level === "medium");
+  return questions; // hard gets all
+}
+
+async function generateQuestions(topicKey, difficulty){
+  const topicLabel = TOPICS[topicKey]?.label || topicKey;
+
+  const diffGuide = {
+    easy: `EASY difficulty — straightforward common knowledge. 70–90% of people should answer correctly without effort.
+Rules: Use very well-known facts. Wrong options should be clearly wrong to anyone who thinks for a second.
+Examples of easy: "What color is the sky?" / "How many legs does a dog have?"`,
+
+    medium: `MEDIUM difficulty — requires thinking or broader knowledge. 40–70% of people should get it right.
+Rules: The answer should NOT be immediately obvious. Players may need to reason or make an educated guess.
+Do NOT generate easy/obvious questions. Wrong options must be plausible — a reasonable person might pick either.
+Examples of medium: "In tennis, what does 'deuce' mean?" / "Which planet has the most moons?"`,
+
+    hard: `HARD difficulty — genuinely challenging. Only 10–40% of people should know the answer immediately.
+Rules: Test deep knowledge, obscure facts, or advanced reasoning. Most players should be unsure.
+Do NOT generate easy or medium questions. Both options must seem plausible to someone without specialist knowledge.
+Examples of hard: "What is the capital of Kazakhstan?" / "How many bones are in the human ear?"`
+  };
+
+  const prompt = `You are generating trivia questions for a party game.
+Topic: ${topicLabel}
+${diffGuide[difficulty]}
+
+Generate exactly 16 questions. Return ONLY a valid JSON array with no explanation, no markdown, no extra text:
+[
+  {"q":"Question text?","options":["Option A","Option B"],"correct":0},
+  ...
+]
+
+IMPORTANT:
+- correct is 0 if Option A is correct, 1 if Option B is correct
+- Vary which option is correct (mix of 0s and 1s)
+- Questions must genuinely match the difficulty described above
+- No duplicate questions`;
+
+  const response = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      model: "claude-sonnet-4-6",
+      max_tokens: 1000,
+      messages: [{ role: "user", content: prompt }]
+    })
+  });
+
+  const data = await response.json();
+  const text = data.content.map(b => b.text || "").join("");
+  const clean = text.replace(/```json|```/g, "").trim();
+  const parsed = JSON.parse(clean);
+  if(!Array.isArray(parsed) || parsed.length === 0) throw new Error("Bad response");
+  return parsed;
+}
+
+async function chooseTopic(key){
+  state.topicKey = key;
+  state.screen = "generating";
+  state.generateError = false;
+  render();
+
+  try {
+    const questions = await generateQuestions(key, state.difficulty);
+    state.questionQueue = shuffle(questions);
+    state.generatedPool = questions; // keep for refill
+    state.round = 1;
+    state.screen = "wheel";
+    render();
+  } catch(e){
+    // Graceful fallback to static bank
+    state.questionQueue = shuffle(getFilteredQuestions(TOPICS[key].questions));
+    state.generatedPool = null;
+    state.round = 1;
+    state.screen = "wheel";
+    render();
+  }
+}
+
+function openCustomBuilder(){
+  if(state.customQuestions.length === 0){
+    state.customQuestions = [{ q:"", a:"", b:"", correct:0 }];
+  }
+  state.screen = "customBuilder";
+  render();
+}
+
+function updateCustomField(i, field, value){
+  state.customQuestions[i][field] = value;
+  render();
+}
+
+function addCustomQuestion(){
+  state.customQuestions.push({ q:"", a:"", b:"", correct:0 });
+  render();
+}
+
+function removeCustomQuestion(i){
+  state.customQuestions.splice(i,1);
+  render();
+}
+
+function startCustomGame(){
+  const valid = state.customQuestions
+    .filter(c => c.q.trim() && c.a.trim() && c.b.trim())
+    .map(c => ({ q:c.q.trim(), options:[c.a.trim(), c.b.trim()], correct: c.correct }));
+  if(valid.length === 0) return;
+  TOPICS.custom = { label: state.customTopicName.trim() || "Custom", icon:"pencil", questions: valid };
+  state.topicKey = "custom";
+  state.questionQueue = shuffle(valid);
+  state.round = 1;
+  state.screen = "wheel";
+  render();
+}
+
+function drawQuestion(){
+  if(state.questionQueue.length === 0){
+    let pool;
+    if(state.topicKey === "custom") pool = TOPICS.custom.questions;
+    else if(state.generatedPool) pool = state.generatedPool;
+    else pool = getFilteredQuestions(TOPICS[state.topicKey].questions);
+    state.questionQueue = shuffle(pool);
+  }
+  state.currentQuestion = state.questionQueue.shift();
+}
+
+function spinWheel(){
+  if(state.spinning) return;
+  const elig = eligiblePlayers();
+  if(elig.length === 0) return;
+  const n = elig.length;
+  const sliceDeg = 360/n;
+  const winnerIndex = Math.floor(Math.random()*n);
+  const winner = elig[winnerIndex];
+  const theta = winnerIndex*sliceDeg + sliceDeg/2;
+
+  const prevMod = ((state.rotation % 360) + 360) % 360;
+  let delta = ((-theta - prevMod) % 360 + 360) % 360;
+  delta += 5*360;
+
+  const newRotation = state.rotation + delta;
+
+  // render first at the CURRENT rotation with the transition primed,
+  // so the browser has a real starting point to animate from
+  state.spinning = true;
+  render();
+  playSpinSound();
+
+  requestAnimationFrame(()=>{
+    requestAnimationFrame(()=>{
+      const wheelEl = document.getElementById("wheelEl");
+      if(wheelEl) wheelEl.style.transform = `rotate(${newRotation}deg)`;
+    });
+  });
+  state.rotation = newRotation;
+
+  clearTimeout(advanceHandle);
+  advanceHandle = setTimeout(()=>{
+    stopSpinSound();
+    playLandSound();
+    state.spinning = false;
+    state.landedColor = PLAYER_COLORS[winner.colorIdx % PLAYER_COLORS.length].bg;
+    state.landedPlayer = winner;
+    state.screen = "landed";
+    render();
+    setTimeout(()=>{
+      state.landedColor = null;
+      state.landedPlayer = null;
+      state.currentPlayerId = winner.id;
+      drawQuestion();
+      state.selected = null;
+      state.locked = false;
+      state.feedback = null;
+      state.timeLeft = DIFFICULTY_CONFIG[state.difficulty].seconds;
+      state.screen = "question";
+      render();
+      startQuestionTimer();
+    }, 1800);
+  }, 3300);
+}
+
+function startQuestionTimer(){
+  clearTimeout(timerHandle);
+  if(state.locked) return;
+  if(state.timeLeft <= 0){
+    submitAnswer(null);
+    return;
+  }
+  timerHandle = setTimeout(()=>{
+    state.timeLeft -= 1;
+    render();
+    startQuestionTimer();
+  }, 1000);
+}
+
+function submitAnswer(optionIndex){
+  if(state.locked || !state.currentQuestion) return;
+  clearTimeout(timerHandle);
+  state.locked = true;
+  state.selected = optionIndex;
+  const isCorrect = optionIndex === state.currentQuestion.correct;
+  state.feedback = isCorrect ? "correct" : "wrong";
+  if(isCorrect) playCorrectSound(); else playWrongSound();
+
+  state.players = state.players.map(p=>{
+    if(p.id !== state.currentPlayerId) return p;
+    const newLives = isCorrect ? p.lives : p.lives - 1;
+    const eliminated = newLives <= 0;
+    return {
+      ...p,
+      score: isCorrect ? p.score+1 : p.score,
+      wrong: isCorrect ? p.wrong : p.wrong+1,
+      lives: Math.max(0,newLives),
+      answeredThisRound: p.answeredThisRound+1,
+      eliminatedThisRound: eliminated || p.eliminatedThisRound,
+      everEliminated: eliminated || p.everEliminated,
+      roundAnswers: [...p.roundAnswers, isCorrect],
+    };
+  });
+  render();
+
+  clearTimeout(advanceHandle);
+  advanceHandle = setTimeout(proceedAfterAnswer, 1700);
+}
+
+function proceedAfterAnswer(){
+  const stillEligible = eligiblePlayers();
+  if(stillEligible.length === 0){
+    if(state.round >= state.totalRounds){
+      state.screen = "final";
+      recordGameHistory();
+    } else {
+      state.screen = "roundEnd";
+    }
+  } else {
+    state.screen = "wheel";
+  }
+  render();
+}
+
+function recordGameHistory(){
+  const ranked = [...state.players].sort((a,b)=> b.score-a.score || a.wrong-b.wrong);
+  gameHistory.unshift({
+    topic: state.topicKey === "custom" ? (state.customTopicName || "Custom") : (TOPICS[state.topicKey]?.label || "Mixed"),
+    rounds: state.totalRounds,
+    winner: ranked[0] ? ranked[0].name : "\u2014",
+    results: ranked.map(p=>({ name:p.name, score:p.score })),
+    when: new Date().toLocaleString([], { month:"short", day:"numeric", hour:"2-digit", minute:"2-digit" }),
+  });
+  if(gameHistory.length > 20) gameHistory.length = 20;
+}
+
+function startNextRound(){
+  state.players = state.players.map(p=>({
+    ...p, lives:DIFFICULTY_CONFIG[state.difficulty].lives, answeredThisRound:0, eliminatedThisRound:false, roundAnswers:[],
+  }));
+  state.round += 1;
+  state.screen = "wheel";
+  render();
+}
+
+function restartCurrentGame(){
+  state.players = state.players.map(p=>({
+    ...p, score:0, lives:DIFFICULTY_CONFIG[state.difficulty].lives, wrong:0, answeredThisRound:0,
+    eliminatedThisRound:false, everEliminated:false, roundAnswers:[],
+  }));
+  state.round = 1;
+  state.questionQueue = state.topicKey === "custom"
+    ? shuffle(TOPICS.custom.questions)
+    : shuffle(getFilteredQuestions(TOPICS[state.topicKey].questions));
+  state.menuOpen = false;
+  state.screen = "wheel";
+  render();
+}
+
+function quitToHome(){
+  clearTimeout(timerHandle); clearTimeout(advanceHandle);
+  state.menuOpen = false;
+  restart();
+}
+
+function toggleMenu(){ state.menuOpen = !state.menuOpen; render(); }
+
+function restart(){
+  clearTimeout(timerHandle); clearTimeout(advanceHandle);
+  stopConfetti();
+  const prevDifficulty = state.difficulty;
+  const prevRounds = state.totalRounds;
+  state = {
+    screen:"setup", names:["",""], players:[], topicKey:null, round:1,
+    totalRounds: prevRounds, questionQueue:[], currentPlayerId:null,
+    currentQuestion:null, rotation:0, spinning:false, landedColor:null, landedPlayer:null,
+    timeLeft: DIFFICULTY_CONFIG[prevDifficulty].seconds,
+    selected:null, locked:false, feedback:null, menuOpen:false, modal:null,
+    customQuestions:[], customTopicName:"", difficulty: prevDifficulty,
+    generatedPool: null, generateError: false,
+  };
+  render();
+}
+
+// ---------- render helpers ----------
+function esc(str){
+  const d = document.createElement("div");
+  d.innerText = str;
+  return d.innerHTML;
+}
+
+function renderHomeModal(){
+  if(!state.modal) return "";
+  let inner = "";
+  if(state.modal === "history"){
+    const rows = gameHistory.length === 0
+      ? `<p style="font-size:13px;color:var(--mute);text-align:center;margin:8px 0 0;">No games played yet this session.</p>`
+      : gameHistory.map(g=>`
+        <div style="padding:10px 12px;margin-bottom:6px;background:var(--bgBottom);border:2px solid var(--deep);box-shadow:2px 2px 0 var(--deep);">
+          <div style="display:flex;justify-content:space-between;font-size:13px;font-weight:600;color:var(--deep);">
+            <span>${esc(g.topic)}</span><span style="color:var(--mute);font-weight:400;">${esc(g.when)}</span>
+          </div>
+          <div style="font-size:12px;color:var(--mute);margin-top:2px;">🏆 ${esc(g.winner)} won \u00b7 ${g.rounds} round${g.rounds>1?'s':''}</div>
+        </div>`).join("");
+    inner = `<h3 class="display" style="font-size:20px;margin:0 0 4px;">Game history</h3>
+      <p style="font-size:12px;color:var(--mute);margin:0 0 14px;">Only kept for this browser session.</p>
+      <div style="max-height:280px;overflow-y:auto;">${rows}</div>`;
+  } else if(state.modal === "about"){
+    inner = `<h3 class="display" style="font-size:20px;margin:0 0 4px;">About & support</h3>
+      <p style="font-size:13px;color:var(--deep);line-height:1.5;margin:0 0 10px;">SpinNGuess is a pass-and-play party game built by kikustudio.</p>
+      <p style="font-size:13px;color:var(--mute);line-height:1.5;margin:0;">Questions, bugs, or ideas? Reach out via kikustudiohq@gmail.com.</p>`;
+  } else if(state.modal === "settings"){
+    inner = `<h3 class="display" style="font-size:20px;margin:0 0 14px;">Settings</h3>
+      <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid var(--cardBorder);">
+        <span style="font-size:14px;">Sound effects</span>
+        <span style="font-size:11px;color:var(--mute);">Coming soon</span>
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 0;">
+        <span style="font-size:14px;">Answer time</span>
+        <span style="font-size:11px;color:var(--mute);">${DIFFICULTY_CONFIG[state.difficulty].desc}</span>
+      </div>`;
+  }
+  return `<div style="position:fixed;inset:0;background:rgba(28,23,12,0.55);display:flex;align-items:center;justify-content:center;z-index:50;padding:20px;" onclick="if(event.target===this) closeModal()">
+    <div class="card pop-in" style="max-height:80vh;overflow-y:auto;">
+      ${inner}
+      <button class="btn-secondary display" style="margin-top:18px;" onclick="closeModal()">Close</button>
+    </div>
+  </div>`;
+}
+
+function renderSetup(animate){
+  const canContinue = state.names.map(n=>n.trim()).filter(Boolean).length >= 2;
+  let nameRows = state.names.map((name,i)=>{
+    const col = PLAYER_COLORS[i % PLAYER_COLORS.length];
+    const removeBtn = state.names.length > 2
+      ? `<button class="remove-btn" onclick="removeNameField(${i})"><i data-lucide="x" style="width:16px;height:16px;"></i></button>` : "";
+    return `<div class="name-row">
+      <div class="avatar" style="background:${col.bg};color:${col.fg};">${i+1}</div>
+      <input class="name-input" data-idx="${i}" maxlength="14" placeholder="Player ${i+1} name" value="${esc(name)}" oninput="updateName(${i}, this.value)" />
+      ${removeBtn}
+    </div>`;
+  }).join("");
+
+  const addBtn = state.names.length < 4
+    ? `<button class="add-player-btn" onclick="addNameField()"><i data-lucide="plus" style="width:16px;height:16px;"></i> Add player</button>` : "";
+
+  const roundChips = [1,2,3,4,5].map(n=>
+    `<button class="round-chip display ${state.totalRounds===n?'active':''}" onclick="setTotalRounds(${n})">${n}</button>`
+  ).join("");
+
+  return `
+    <div class="terrain-blob" style="width:80px;height:80px;background:var(--coral);opacity:0.3;top:-20px;left:-20px;border:4px solid var(--deep);"></div>
+    <div class="terrain-blob" style="width:48px;height:48px;background:var(--lime);opacity:0.35;top:60px;right:-16px;border:4px solid var(--deep);"></div>
+    <div class="terrain-blob" style="width:32px;height:32px;background:var(--gold);opacity:0.25;bottom:-10px;left:20px;border:3px solid var(--deep);"></div>
+    <div class="title-screen">
+      <div class="mascot-badge"><i data-lucide="dices" style="width:30px;height:30px;color:var(--card);"></i></div>
+      <h1 class="game-logo">SpinNGuess</h1>
+      <p style="text-align:center;font-size:14px;color:var(--deep);opacity:0.75;margin:0 0 22px;font-weight:500;">Add 2\u20134 players, then spin and answer.</p>
+    </div>
+    <div class="card ${animate?'pop-in':''}" style="position:relative;z-index:1;">
+    <div style="margin-bottom:12px;">${nameRows}</div>
+    ${addBtn}
+    <p class="round-label">How many rounds?</p>
+    <div class="round-grid">${roundChips}</div>
+    <p class="round-label">Difficulty</p>
+    <div style="display:flex;gap:6px;margin-bottom:20px;">
+      ${Object.entries(DIFFICULTY_CONFIG).map(([key, cfg])=>`
+        <button onclick="setDifficulty('${key}')" style="flex:1;padding:10px 4px;font-family:'Press Start 2P',monospace;font-size:8px;
+          background:${state.difficulty===key ? cfg.color : 'var(--bgBottom)'};
+          color:${state.difficulty===key ? '#F4E9E2' : 'var(--deep)'};
+          border:${state.difficulty===key ? '3px solid var(--deep)' : '2px solid var(--deep)'};
+          box-shadow:${state.difficulty===key ? '2px 2px 0 var(--deep)' : '3px 3px 0 var(--deep)'};
+          display:flex;flex-direction:column;align-items:center;gap:4px;">
+          <span>${cfg.label}</span>
+          <span style="font-size:7px;opacity:0.8;">${cfg.desc}</span>
+        </button>`).join("")}
+    </div>
+    <button class="btn-primary display" ${canContinue?"":"disabled"} onclick="goToTopics()">Choose a topic</button>
+    <div class="home-nav">
+      <button class="home-nav-btn" onclick="openModal('history')"><i data-lucide="history" style="width:18px;height:18px;"></i><span>History</span></button>
+      <button class="home-nav-btn" onclick="openModal('about')"><i data-lucide="info" style="width:18px;height:18px;"></i><span>About</span></button>
+      <button class="home-nav-btn" onclick="openModal('settings')"><i data-lucide="settings" style="width:18px;height:18px;"></i><span>Settings</span></button>
+    </div>
+  </div>
+  ${renderHomeModal()}`;
+}
+
+function renderGenerating(){
+  const cfg = DIFFICULTY_CONFIG[state.difficulty];
+  const topicLabel = state.topicKey ? (TOPICS[state.topicKey]?.label || state.topicKey) : "";
+  return `
+    <div class="card pop-in" style="text-align:center;padding:36px 20px;">
+      <div style="width:56px;height:56px;background:${cfg.color};border:4px solid var(--deep);
+        box-shadow:4px 4px 0 var(--deep);display:flex;align-items:center;justify-content:center;
+        margin:0 auto 18px;animation:float 1s steps(4,end) infinite;">
+        <i data-lucide="sparkles" style="width:24px;height:24px;color:var(--card);"></i>
+      </div>
+      <h2 class="display" style="font-size:12px;margin:0 0 12px;line-height:1.6;">Loading...</h2>
+      <p style="font-size:18px;color:var(--mute);margin:0 0 20px;">
+        ${cfg.label} · ${esc(topicLabel)}
+      </p>
+      <div style="display:flex;justify-content:center;gap:6px;">
+        <div class="dot-bounce" style="animation-delay:0s;"></div>
+        <div class="dot-bounce" style="animation-delay:0.18s;"></div>
+        <div class="dot-bounce" style="animation-delay:0.36s;"></div>
+      </div>
+    </div>`;
+}
+
+function renderTopic(animate){
+  const items = Object.entries(TOPICS).filter(([key])=>key!=="custom").map(([key,t])=>`
+    <button class="topic-btn" onclick="chooseTopic('${key}')">
+      <div class="topic-icon"><i data-lucide="${t.icon}" style="width:18px;height:18px;color:var(--card);"></i></div>
+      <span class="display">${t.label}</span>
+    </button>`
+  ).join("");
+  return `<div class="card ${animate?'pop-in':''}">
+    <h2 class="display" style="font-size:24px;text-align:center;margin:0 0 4px;">Pick a topic</h2>
+    <p style="text-align:center;font-size:14px;color:var(--mute);margin:0 0 20px;">Every question this game comes from here.</p>
+    ${items}
+    <button class="topic-btn" style="background:var(--card);border:2px dashed var(--coral);" onclick="openCustomBuilder()">
+      <div class="topic-icon" style="background:var(--lime);"><i data-lucide="pencil" style="width:18px;height:18px;color:var(--card);"></i></div>
+      <span class="display">Make your own</span>
+    </button>
+  </div>`;
+}
+
+function renderCustomBuilder(animate){
+  const rows = state.customQuestions.map((c,i)=>{
+    const removeBtn = state.customQuestions.length > 1
+      ? `<button class="remove-btn" onclick="removeCustomQuestion(${i})"><i data-lucide="x" style="width:16px;height:16px;"></i></button>` : "";
+    return `<div style="padding:12px;margin-bottom:8px;background:var(--bgBottom);border:2px solid var(--deep);box-shadow:2px 2px 0 var(--deep);">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+        <span class="display" style="font-size:13px;color:var(--mute);">Question ${i+1}</span>
+        ${removeBtn}
+      </div>
+      <input class="name-input" data-idx="${i}-q" style="margin-bottom:8px;" placeholder="Question text" value="${esc(c.q)}" oninput="updateCustomField(${i},'q',this.value)" />
+      <div style="display:flex;gap:6px;margin-bottom:6px;">
+        <input class="name-input" data-idx="${i}-a" placeholder="Option A" value="${esc(c.a)}" oninput="updateCustomField(${i},'a',this.value)" />
+        <button onclick="updateCustomField(${i},'correct',0)" style="flex-shrink:0;width:34px;border-radius:10px;background:${c.correct===0?'var(--lime)':'var(--card)'};border:1px solid var(--cardBorder);color:${c.correct===0?'var(--card)':'var(--mute)'};font-size:11px;">✓</button>
+      </div>
+      <div style="display:flex;gap:6px;">
+        <input class="name-input" data-idx="${i}-b" placeholder="Option B" value="${esc(c.b)}" oninput="updateCustomField(${i},'b',this.value)" />
+        <button onclick="updateCustomField(${i},'correct',1)" style="flex-shrink:0;width:34px;border-radius:10px;background:${c.correct===1?'var(--lime)':'var(--card)'};border:1px solid var(--cardBorder);color:${c.correct===1?'var(--card)':'var(--mute)'};font-size:11px;">✓</button>
+      </div>
+    </div>`;
+  }).join("");
+
+  const valid = state.customQuestions.filter(c=>c.q.trim() && c.a.trim() && c.b.trim()).length;
+
+  return `<div class="card ${animate?'pop-in':''}">
+    <h2 class="display" style="font-size:22px;text-align:center;margin:0 0 4px;">Make your own</h2>
+    <p style="text-align:center;font-size:13px;color:var(--mute);margin:0 0 16px;">Pick \u2713 to mark the correct option.</p>
+    <input class="name-input" style="margin-bottom:14px;" placeholder="Theme name (e.g. Family Trivia)" value="${esc(state.customTopicName)}" oninput="state.customTopicName=this.value" />
+    <div style="max-height:280px;overflow-y:auto;margin-bottom:4px;">${rows}</div>
+    <button class="add-player-btn" onclick="addCustomQuestion()"><i data-lucide="plus" style="width:16px;height:16px;"></i> Add question</button>
+    <button class="btn-primary display" ${valid===0?"disabled":""} onclick="startCustomGame()">Start with ${valid} question${valid===1?'':'s'}</button>
+  </div>`;
+}
+
+function buildGemRing(){
+  const colors = ["var(--coral)","var(--lime)","var(--gold)"];
+  let html = "";
+  const count = 16;
+  const radius = 121;
+  for(let i=0;i<count;i++){
+    const angle = (360/count)*i;
+    const rad = angle * Math.PI/180;
+    const x = Math.sin(rad)*radius;
+    const y = -Math.cos(rad)*radius;
+    html += `<div class="gem" style="left:calc(50% + ${x}px - 4.5px);top:calc(50% + ${y}px - 4.5px);background:${colors[i%colors.length]};"></div>`;
+  }
+  return html;
+}
+
+function buildDividers(n, sliceDeg, players){
+  let html = "";
+  for(let i=0;i<n;i++){
+    const angle = i*sliceDeg;
+    const midAngle = angle + sliceDeg/2;
+    const p = players ? players[i] : null;
+    const done = p && (p.lives<=0 || p.answeredThisRound>=QUESTIONS_PER_PLAYER_PER_ROUND);
+    const label = p ? `<div style="position:absolute;left:-28px;top:-78px;width:56px;text-align:center;font-family:'Press Start 2P',monospace;font-size:8px;color:rgba(255,255,255,0.95);text-shadow:1px 1px 0 rgba(0,0,0,0.8);pointer-events:none;">${done?'✓ ':''}${esc(p.name.slice(0,6))}</div>` : "";
+    html += `<div class="wheel-divider" style="transform:rotate(${angle}deg);">
+      <div class="wheel-divider-line" style="left:-1px;top:-109px;height:109px;"></div>
+      <div class="wheel-divider-tip" style="left:-4.5px;top:-100px;"></div>
+      ${label}
+    </div>`;
+  }
+  return html;
+}
+
+function renderWheel(animate){
+  // Always build the wheel from ALL players so it never shrinks/reshuffles
+  const allPlayers = state.players;
+  const totalSlices = allPlayers.length;
+  const sliceDeg = 360 / Math.max(totalSlices, 1);
+  const gradient = allPlayers.map((p, i) => {
+    const base = PLAYER_COLORS[p.colorIdx % PLAYER_COLORS.length].bg;
+    const done = p.lives <= 0 || p.answeredThisRound >= QUESTIONS_PER_PLAYER_PER_ROUND;
+    // done players stay their color but get desaturated via opacity overlay later
+    return `${base} ${i * sliceDeg}deg ${(i + 1) * sliceDeg}deg`;
+  }).join(", ");
+  const n = eligiblePlayers().length;
+  const wheelBg = `conic-gradient(${gradient})`;
+  const transition = state.spinning ? "transform 3.2s cubic-bezier(0.17,0.67,0.1,0.99)" : "none";
+  const dividers = buildDividers(totalSlices, sliceDeg, allPlayers);
+  const frameGlowStyle = state.landedColor ? `--glow-color:${state.landedColor};` : "";
+  const frameGlowClass = state.landedColor ? "wheel-landed" : "";
+
+  const rows = state.players.map(p=>{
+    const done = p.lives<=0 || p.answeredThisRound>=QUESTIONS_PER_PLAYER_PER_ROUND;
+    const col = PLAYER_COLORS[p.colorIdx % PLAYER_COLORS.length];
+    let hearts = "";
+    for(let i=0;i<DIFFICULTY_CONFIG[state.difficulty].lives;i++){
+      hearts += `<i data-lucide="heart" style="width:13px;height:13px;color:var(--coral);${i<p.lives?'fill:var(--coral);':'fill:transparent;'}"></i>`;
+    }
+    let segs = "";
+    for(let i=0;i<QUESTIONS_PER_PLAYER_PER_ROUND;i++){
+      const ans = p.roundAnswers[i];
+      const segColor = ans === undefined ? "var(--bgBottom)" : (ans ? "var(--lime)" : "var(--coral)");
+      const segBorder = ans === undefined ? "var(--cardBorder)" : segColor;
+      segs += `<div style="flex:1;height:6px;border-radius:4px;background:${segColor};border:1px solid ${segBorder};"></div>`;
+    }
+    return `<div class="player-row ${done?'done':''}" style="flex-direction:column;align-items:stretch;gap:6px;">
+      <div style="display:flex;align-items:center;gap:10px;">
+        <div class="avatar" style="width:28px;height:28px;font-size:12px;background:${col.bg};color:${col.fg};">${esc(p.name.slice(0,1).toUpperCase())}</div>
+        <span style="flex:1;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(p.name)}</span>
+        <div class="hearts">${hearts}</div>
+        <span class="pscore">${p.score} pt</span>
+      </div>
+      <div style="display:flex;gap:3px;">${segs}</div>
+    </div>`;
+  }).join("");
+
+  const menu = state.menuOpen ? `
+    <div class="wheel-menu">
+      <button class="wheel-menu-item" onclick="restartCurrentGame()"><i data-lucide="rotate-ccw" style="width:15px;height:15px;"></i> Restart game</button>
+      <button class="wheel-menu-item" onclick="quitToHome()"><i data-lucide="log-out" style="width:15px;height:15px;"></i> Quit to menu</button>
+    </div>` : "";
+
+  return `<div class="card ${animate?'pop-in':''}">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;position:relative;">
+      <span class="display" style="font-size:18px;">Round ${state.round} / ${state.totalRounds}</span>
+      <div style="display:flex;align-items:center;gap:10px;">
+        <span style="font-size:12px;color:var(--mute);">${n} left</span>
+        <button onclick="toggleMenu()" style="padding:4px;color:var(--mute);"><i data-lucide="more-vertical" style="width:18px;height:18px;"></i></button>
+      </div>
+      ${menu}
+    </div>
+    <div class="wheel-wrap">
+      <div class="wheel-frame ${frameGlowClass}" style="${frameGlowStyle}"></div>
+      <div class="wheel-frame-inner"></div>
+      ${buildGemRing()}
+      <div class="wheel-pointer"></div>
+      <div class="wheel" id="wheelEl" style="background:${wheelBg};transform:rotate(${state.rotation}deg);transition:${transition};">
+        ${dividers}
+      </div>
+      <div class="wheel-hub"><div class="wheel-hub-inner"><i data-lucide="shuffle" style="width:16px;height:16px;color:var(--card);"></i></div></div>
+    </div>
+    <button class="btn-primary display" style="margin-bottom:20px;" ${state.spinning||n===0?"disabled":""} onclick="spinWheel()">${state.spinning?"Spinning...":"Spin the wheel"}</button>
+    <div>${rows}</div>
+  </div>`;
+}
+
+function renderLanded(){
+  const p = state.landedPlayer;
+  if(!p) return "";
+  const col = PLAYER_COLORS[p.colorIdx % PLAYER_COLORS.length];
+  return `
+    <div class="landed-overlay pop-in" style="--landed-bg:${col.bg};">
+      <div class="landed-ring" style="border-color:${col.bg};box-shadow:0 0 0 8px ${col.bg}33, 0 0 40px 10px ${col.bg}66;">
+        <div class="avatar" style="width:80px;height:80px;font-size:36px;background:${col.bg};color:${col.fg};">
+          ${esc(p.name.slice(0,1).toUpperCase())}
+        </div>
+      </div>
+      <p class="landed-its">It's</p>
+      <h2 class="landed-name display" style="color:${col.bg};">${esc(p.name)}!</h2>
+      <p class="landed-sub">Get ready for your question…</p>
+    </div>`;
+}
+
+function renderQuestion(animate){
+  const player = state.players.find(p=>p.id===state.currentPlayerId);
+  if(!player || !state.currentQuestion) return "";
+  const q = state.currentQuestion;
+  const pct = (state.timeLeft / DIFFICULTY_CONFIG[state.difficulty].seconds) * 100;
+  const col = PLAYER_COLORS[player.colorIdx % PLAYER_COLORS.length];
+
+  const options = q.options.map((opt,i)=>{
+    let cls = "";
+    if(state.locked){
+      if(i===q.correct) cls = "option-correct";
+      else if(i===state.selected) cls = "option-wrong";
+    }
+    return `<button class="option-btn display ${cls}" ${state.locked?"disabled":""} onclick="submitAnswer(${i})">${esc(opt)}</button>`;
+  }).join("");
+
+  const feedbackHtml = state.feedback
+    ? `<p class="display" style="text-align:center;font-size:18px;color:${state.feedback==='correct'?'var(--lime)':'var(--coral)'};">${state.feedback==='correct'?'Correct! +1 point':'Wrong! \u22121 life'}</p>`
+    : "";
+
+  return `<div class="card ${animate?'pop-in':''} ${state.feedback==='wrong'?'shake':''}">
+    <div style="display:flex;align-items:center;gap:8px;margin-bottom:16px;">
+      <div class="avatar" style="background:${col.bg};color:${col.fg};">${esc(player.name.slice(0,1).toUpperCase())}</div>
+      <span class="display" style="font-size:18px;flex:1;">${esc(player.name)}'s turn</span>
+      <span style="font-size:12px;color:var(--mute);">Round ${state.round}</span>
+      <span style="font-size:10px;padding:2px 8px;font-weight:600;background:${DIFFICULTY_CONFIG[state.difficulty].color}22;color:${DIFFICULTY_CONFIG[state.difficulty].color};">${DIFFICULTY_CONFIG[state.difficulty].label}</span>
+    </div>
+    <div class="timer-track"><div class="timer-fill" style="width:${pct}%;background:${state.timeLeft<=2?'var(--coral)':'var(--lime)'};"></div></div>
+    <h2 class="display" style="font-size:20px;margin:0 0 20px;line-height:1.35;">${esc(q.q)}</h2>
+    <div>${options}</div>
+    ${feedbackHtml}
+  </div>`;
+}
+
+function medalClass(i){
+  if(i===0) return "medal-1";
+  if(i===1) return "medal-2";
+  if(i===2) return "medal-3";
+  return "medal-rest";
+}
+
+function renderRoundEnd(animate){
+  const ranked = [...state.players].sort((a,b)=>b.score-a.score);
+  const rows = ranked.map((p,i)=>`
+    <div class="arena-row ${i===0?'top1':''}">
+      <div class="medal ${medalClass(i)}">${i+1}</div>
+      <span class="arena-name">${esc(p.name)}</span>
+      <div class="arena-score"><i data-lucide="star" style="width:13px;height:13px;color:var(--goldLight);fill:var(--goldLight);"></i>${p.score}</div>
+    </div>`
+  ).join("");
+  return `<div class="arena-panel ${animate?'pop-in':''}">
+    <div class="arena-crown"><i data-lucide="crown" style="width:34px;height:34px;color:var(--goldLight);"></i></div>
+    <h2 class="arena-title">Round ${state.round} Complete</h2>
+    <p class="arena-sub">Lives renew for round ${state.round+1}</p>
+    <div style="margin-bottom:20px;">${rows}</div>
+    <button class="btn-primary display" onclick="startNextRound()">Start round ${state.round+1}</button>
+  </div>`;
+}
+
+function renderFinal(animate){
+  const ranked = [...state.players].sort((a,b)=> b.score-a.score || a.wrong-b.wrong);
+  const champion = ranked[0];
+  const rows = ranked.map((p,i)=>{
+    const survivorTag = !p.everEliminated ? `<span class="arena-tag">Survivor</span>` : "";
+    const winnerTag = i===0 ? `<span class="arena-tag" style="background:rgba(217,179,92,0.3);color:var(--goldLight);font-weight:700;">WINNER</span>` : "";
+    return `<div class="arena-row ${i===0?'top1':''}">
+      <div class="medal ${medalClass(i)}">${i+1}</div>
+      <span class="arena-name">${esc(p.name)}</span>
+      ${winnerTag}${survivorTag}
+      <div class="arena-score"><i data-lucide="star" style="width:13px;height:13px;color:var(--goldLight);fill:var(--goldLight);"></i>${p.score}</div>
+    </div>`;
+  }).join("");
+  return `<div class="arena-panel ${animate?'pop-in':''}">
+    <div class="arena-crown"><i data-lucide="crown" style="width:44px;height:44px;color:var(--goldLight);"></i></div>
+    <h2 class="arena-title">Congratulations!</h2>
+    <p class="arena-sub">${champion ? esc(champion.name)+" takes the win" : "Final leaderboard"}</p>
+    <div style="margin-bottom:20px;">${rows}</div>
+    <button class="btn-primary display" onclick="restart()">Play again</button>
+  </div>`;
+}
+
+let lastScreen = null;
+
+function render(){
+  const app = document.getElementById("app");
+
+  // remember what was focused so typing doesn't kick the keyboard closed
+  const active = document.activeElement;
+  const isFocusable = active && (active.tagName === "INPUT" || active.tagName === "TEXTAREA");
+  const hadFocus = isFocusable && active.dataset && active.dataset.idx !== undefined;
+  const focusIdx = hadFocus ? active.dataset.idx : null;
+  const selStart = hadFocus ? active.selectionStart : null;
+  const selEnd = hadFocus ? active.selectionEnd : null;
+
+  const animate = state.screen !== lastScreen;
+  lastScreen = state.screen;
+
+  let html = "";
+  switch(state.screen){
+    case "setup": html = renderSetup(animate); break;
+    case "topic": html = renderTopic(animate); break;
+    case "generating": html = renderGenerating(); break;
+    case "customBuilder": html = renderCustomBuilder(animate); break;
+    case "wheel": html = renderWheel(animate); break;
+    case "question": html = renderQuestion(animate); break;
+    case "landed": html = renderLanded(); break;
+    case "roundEnd": html = renderRoundEnd(animate); break;
+    case "final":
+      html = renderFinal(animate);
+      if(animate){ // only on first entry, not on re-renders
+        setTimeout(()=>{ playCheersSound(); launchConfetti(); }, 120);
+      }
+      break;
+  }
+  app.innerHTML = html;
+  if(window.lucide) lucide.createIcons();
+
+  if(focusIdx !== null){
+    const el = app.querySelector(`[data-idx="${focusIdx}"]`);
+    if(el){
+      el.focus();
+      try{ el.setSelectionRange(selStart, selEnd); }catch(e){}
+    }
+  }
+}
+
+// ---------- global button click sound ----------
+document.addEventListener("click", e => {
+  if(e.target.closest("button") && !e.target.closest("button").disabled){
+    playClickSound();
+  }
+}, true);
+
+// ---------- confetti engine ----------
+let confettiActive = false;
+let confettiFrame = null;
+
+function launchConfetti(){
+  const canvas = document.getElementById("confettiCanvas");
+  if(!canvas) return;
+  const ctx = canvas.getContext("2d");
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+  confettiActive = true;
+
+  const colors = ["#B97D7B","#928E5E","#575527","#ECC4C3","#DDD3C9","#D9B35C","#F0D9A0"];
+  const pieces = Array.from({length: 120}, () => ({
+    x: Math.random() * canvas.width,
+    y: -20 - Math.random() * 200,
+    w: 7 + Math.random() * 7,
+    h: 4 + Math.random() * 5,
+    color: colors[Math.floor(Math.random() * colors.length)],
+    rot: Math.random() * Math.PI * 2,
+    rotSpeed: (Math.random() - 0.5) * 0.18,
+    vx: (Math.random() - 0.5) * 3.5,
+    vy: 2.5 + Math.random() * 3.5,
+    opacity: 1,
+  }));
+
+  let startTime = null;
+  const duration = 4000;
+
+  function draw(ts){
+    if(!startTime) startTime = ts;
+    const elapsed = ts - startTime;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    let alive = false;
+    pieces.forEach(p => {
+      p.x += p.vx;
+      p.y += p.vy;
+      p.rot += p.rotSpeed;
+      if(elapsed > duration * 0.6) p.opacity = Math.max(0, p.opacity - 0.012);
+      if(p.y < canvas.height + 20 && p.opacity > 0){ alive = true; }
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.rotate(p.rot);
+      ctx.globalAlpha = p.opacity;
+      ctx.fillStyle = p.color;
+      ctx.fillRect(-p.w/2, -p.h/2, p.w, p.h);
+      ctx.restore();
+    });
+    if(alive && elapsed < duration + 1500){
+      confettiFrame = requestAnimationFrame(draw);
+    } else {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      confettiActive = false;
+    }
+  }
+  confettiFrame = requestAnimationFrame(draw);
+}
+
+function stopConfetti(){
+  if(confettiFrame) cancelAnimationFrame(confettiFrame);
+  const canvas = document.getElementById("confettiCanvas");
+  if(canvas) canvas.getContext("2d").clearRect(0, 0, canvas.width, canvas.height);
+  confettiActive = false;
+}
+
+render();
+</script>
+</body>
+</html>
